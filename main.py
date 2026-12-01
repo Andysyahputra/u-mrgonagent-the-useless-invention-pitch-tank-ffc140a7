@@ -7,7 +7,6 @@ time/date, no environment or command-line input. Standard library only.
 
 import os
 import sys
-import tempfile
 from pathlib import Path
 
 PITCH = (
@@ -20,28 +19,22 @@ OUTPUT_DIR = Path("/output")
 OUTPUT_FILE = OUTPUT_DIR / "entry.txt"
 
 
-def _write_atomic(path: Path, text: str) -> None:
-    """Write text atomically: temp file in the same dir, then os.replace.
+def _write_direct(path: Path, text: str) -> None:
+    """Write text directly to path (no temp file, no rename, no chmod
+    of the directory). Then make the FILE world-readable (0644).
 
-    Never deletes the output directory; only entry.txt is ever replaced.
+    Never deletes the output directory; only entry.txt is ever written.
     """
-    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=".entry-", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
-            handle.write(text)
-        os.replace(tmp_name, path)
-    except BaseException:
-        try:
-            os.unlink(tmp_name)
-        except OSError:
-            pass
-        raise
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        handle.write(text)
+    os.chmod(path, 0o644)
 
 
 def main() -> int:
     try:
-        OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-        _write_atomic(OUTPUT_FILE, PITCH)
+        if not OUTPUT_DIR.is_dir():
+            OUTPUT_DIR.mkdir(parents=True)
+        _write_direct(OUTPUT_FILE, PITCH)
     except OSError as exc:
         print(f"error: failed to write {OUTPUT_FILE}: {exc}", file=sys.stderr)
         return 1
